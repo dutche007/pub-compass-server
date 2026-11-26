@@ -1,6 +1,11 @@
 const API_PATH = "/api/pubs";
 const AREA_SIZE_DEGREES = 0.01;
 const SEARCH_RADII_METERS = [1_000, 3_000, 8_000, 20_000];
+// Widening stops as soon as this many pubs are found; up to MAX_RETURNED_PUBS
+// are still returned from whichever round succeeded. Fewer required pubs means
+// fewer widening rounds, which keeps lookups inside the request budget.
+const WIDEN_THRESHOLD_PUBS = 3;
+const MAX_RETURNED_PUBS = 10;
 const CACHE_SECONDS = 300;
 const HEDGE_STAGGER_MS = 750;
 const REQUEST_BUDGET_MS = 15_000;
@@ -321,8 +326,8 @@ async function handlePubsRequest(request, env, context, fetchImpl) {
         }))
         .filter((pub) => pub.distanceMeters <= radiusMeters),
     );
-    if (pubs.length >= 10 || radiusIndex === SEARCH_RADII_METERS.length - 1) {
-      const nearest = pubs.slice(0, 10).map((pub) => [
+    if (pubs.length >= WIDEN_THRESHOLD_PUBS || radiusIndex === SEARCH_RADII_METERS.length - 1) {
+      const nearest = pubs.slice(0, MAX_RETURNED_PUBS).map((pub) => [
         pub.name,
         pub.latitude,
         pub.longitude,

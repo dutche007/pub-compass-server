@@ -1,6 +1,6 @@
 # Pub Compass API Worker
 
-The Garmin app sends one `GET /api/pubs?lat=...&lon=...` request. The Worker validates that the fix is in the UK, applies a per-client rate limit, and asks Overpass for pubs around a cached 0.01-degree area. It widens the radius up to 20 km when fewer than ten are nearby, falls back across fixed Overpass mirrors on upstream failures, removes same-name point/building duplicates, and returns the nearest ten as compact JSON. The Worker is not a general-purpose Overpass proxy.
+The Garmin app sends one `GET /api/pubs?lat=...&lon=...` request. The Worker validates that the fix is in the UK, applies a per-client rate limit, and asks Overpass for pubs around a cached 0.01-degree area. It widens the radius up to 20 km until at least three pubs are nearby (still returning up to ten), falls back across fixed Overpass mirrors on upstream failures, removes same-name point/building duplicates, and returns the nearest pubs as compact JSON. The Worker is not a general-purpose Overpass proxy.
 
 The Overpass result cache is area-and-radius keyed and held in Cloudflare's per-location Cache API for five minutes. Results are re-ranked against the exact watch coordinates after every cache hit. Requests use a descriptive `User-Agent`, a fixed amenity query, a bounded search radius, and short upstream timeouts. OSM attribution remains visible in the watch UI.
 
