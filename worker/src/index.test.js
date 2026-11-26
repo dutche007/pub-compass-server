@@ -143,7 +143,7 @@ test("falls back to the next fixed Overpass mirror after an upstream failure", a
   assert.equal(response.status, 200);
   assert.equal(endpoints.length, 2);
   assert.match(endpoints[0], /overpass-api\.de/);
-  assert.match(endpoints[1], /overpass\.kumi\.systems/);
+  assert.match(endpoints[1], /maps\.mail\.ru/);
   await Promise.all(context.pending);
 });
 
