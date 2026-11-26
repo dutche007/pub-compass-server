@@ -8,8 +8,8 @@ const REQUEST_BUDGET_MS = 25_000;
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const UK_BOUNDS = { minLat: 49.5, maxLat: 61, minLon: -11, maxLon: 3.5 };
 const OVERPASS_MIRRORS = [
-  "https://overpass-api.de/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
