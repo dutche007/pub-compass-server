@@ -2,7 +2,8 @@ const API_PATH = "/api/pubs";
 const AREA_SIZE_DEGREES = 0.01;
 const SEARCH_RADII_METERS = [1_000, 3_000, 8_000, 20_000];
 const CACHE_SECONDS = 300;
-const UPSTREAM_TIMEOUT_MS = 8_000;
+const UPSTREAM_TIMEOUT_MS = 6_000;
+const HEDGE_STAGGER_MS = 1_500;
 const REQUEST_BUDGET_MS = 25_000;
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const UK_BOUNDS = { minLat: 49.5, maxLat: 61, minLon: -11, maxLon: 3.5 };
@@ -80,45 +81,77 @@ function overpassQuery(latitude, longitude, radiusMeters) {
   return `[out:json][timeout:15];nwr["amenity"="pub"](around:${radiusMeters},${latitude},${longitude});out center tags;`;
 }
 
+async function attemptMirror(endpoint, query, fetchImpl, deadline) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    throw new Error("request budget exhausted before the attempt started");
+  }
+  const response = await fetchImpl(endpoint, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "user-agent": USER_AGENT,
+    },
+    body: new URLSearchParams({ data: query }),
+    signal: AbortSignal.timeout(Math.min(UPSTREAM_TIMEOUT_MS, remaining)),
+  });
+  if (!response.ok) {
+    console.warn("Overpass mirror failed:", new URL(endpoint).hostname, response.status);
+    throw new Error(`Overpass returned HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+  if (!data || !Array.isArray(data.elements)) {
+    console.warn("Overpass mirror returned an invalid response:", new URL(endpoint).hostname);
+    throw new Error("Overpass response is missing elements.");
+  }
+  return data.elements;
+}
+
 async function fetchOverpass(query, fetchImpl, deadline) {
-  let lastError = null;
-  for (const endpoint of OVERPASS_MIRRORS) {
+  let winner = null;
+  const failures = [];
+  const pending = [];
+
+  for (let index = 0; index < OVERPASS_MIRRORS.length; index++) {
+    if (winner !== null) {
+      break;
+    }
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
       break;
     }
+    const endpoint = OVERPASS_MIRRORS[index];
+    pending.push(
+      attemptMirror(endpoint, query, fetchImpl, deadline)
+        .then((elements) => {
+          winner = elements;
+          return elements;
+        })
+        .catch((error) => {
+          failures.push(`${new URL(endpoint).hostname}: ${error.message}`);
+          return null;
+        }),
+    );
+    if (winner !== null) {
+      break;
+    }
 
-    try {
-      const response = await fetchImpl(endpoint, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-          "user-agent": USER_AGENT,
-        },
-        body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(Math.min(UPSTREAM_TIMEOUT_MS, remaining)),
-      });
-      if (!response.ok) {
-        lastError = new Error(`Overpass returned HTTP ${response.status}`);
-        console.warn("Overpass mirror failed:", new URL(endpoint).hostname, response.status);
-        continue;
-      }
-
-      const data = await response.json();
-      if (!data || !Array.isArray(data.elements)) {
-        lastError = new Error("Overpass response is missing elements.");
-        console.warn("Overpass mirror returned an invalid response:", new URL(endpoint).hostname);
-        continue;
-      }
-      return data.elements;
-    } catch (error) {
-      lastError = error;
-      console.warn("Overpass mirror request failed:", new URL(endpoint).hostname);
+    // Hedge: give the current attempt a short head start, then start the
+    // next mirror while the previous ones are still running. Poll briefly
+    // so a fast success skips the rest of the stagger delay.
+    const nap = Math.min(HEDGE_STAGGER_MS, deadline - Date.now());
+    for (let waited = 0; waited < nap && winner === null; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
 
-  throw new Error("All Overpass mirrors failed.", { cause: lastError });
+  await Promise.all(pending);
+  if (winner !== null) {
+    return winner;
+  }
+  throw new Error(`All Overpass mirrors failed: ${failures.join("; ")}`);
 }
 
 function normalizeElement(element) {
