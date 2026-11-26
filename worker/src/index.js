@@ -8,8 +8,9 @@ const EARTH_RADIUS_METERS = 6_371_008.8;
 const UK_BOUNDS = { minLat: 49.5, maxLat: 61, minLon: -11, maxLon: 3.5 };
 const OVERPASS_MIRRORS = [
   "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
 ];
 const USER_AGENT =
   "PubCompass/1.0 (+https://github.com/dutche007/pub-compass-server)";
