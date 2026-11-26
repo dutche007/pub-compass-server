@@ -10,7 +10,7 @@ class PubService {
     static const RESULT_NO_PUBS = 404;
     static const RESULT_INVALID_RESPONSE = -10000;
 
-    private static const API_URL = "https://pub-compass-api.YOUR_SUBDOMAIN.workers.dev/api/pubs";
+    private static const API_URL = "https://pub-compass-server.dutche0077.workers.dev/api/pubs";
 
     private var _lastRequestKey as String = "";
     private var _requestUrl as String = "";
