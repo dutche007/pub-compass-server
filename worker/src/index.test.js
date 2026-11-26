@@ -208,20 +208,25 @@ test("deduplicates a mapped point and building but retains unnamed pubs", async 
 
 test("returns no pubs after the maximum search radius is exhausted", async () => {
   const context = createContext();
-  let calls = 0;
+  const radii = [];
   const response = await handleRequest(
     makeRequest(),
     createEnvironment(),
     context,
-    async () => {
-      calls++;
+    async (_endpoint, options) => {
+      const query = new URLSearchParams(options.body).get("data");
+      radii.push(Number(query.match(/around:(\d+),/)[1]));
       return Response.json({ elements: [] });
     },
   );
 
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { v: 1, p: [] });
-  assert.equal(calls, 4);
+  // Zero pubs at the first radius jumps straight to the maximum radius.
+  // Query radii include the ~1 km area margin, so assert on bounds.
+  assert.equal(radii.length, 2);
+  assert.ok(radii[0] >= 1000 && radii[0] < 3000, `first radius ${radii[0]}`);
+  assert.ok(radii[1] >= 20000, `second radius ${radii[1]}`);
   await Promise.all(context.pending);
 });
 

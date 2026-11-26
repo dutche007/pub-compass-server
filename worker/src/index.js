@@ -215,6 +215,17 @@ function deduplicatePubs(pubs) {
   return result;
 }
 
+function nextRadiusIndex(index, pubCount) {
+  const lastIndex = SEARCH_RADII_METERS.length - 1;
+  if (pubCount === 0) {
+    return lastIndex;
+  }
+  if (pubCount <= 4) {
+    return Math.min(index + 2, lastIndex);
+  }
+  return index + 1;
+}
+
 async function getAreaElements(area, radiusMeters, origin, env, context, fetchImpl, deadline) {
   const cache = env.CACHE ?? caches.default;
   const cacheKey = cacheRequest(origin, area, radiusMeters);
@@ -270,7 +281,9 @@ async function handlePubsRequest(request, env, context, fetchImpl) {
 
   const area = getArea(latitude, longitude);
   const deadline = Date.now() + REQUEST_BUDGET_MS;
-  for (const radiusMeters of SEARCH_RADII_METERS) {
+  let radiusIndex = 0;
+  while (radiusIndex < SEARCH_RADII_METERS.length) {
+    const radiusMeters = SEARCH_RADII_METERS[radiusIndex];
     let elements;
     try {
       elements = await getAreaElements(
@@ -306,7 +319,7 @@ async function handlePubsRequest(request, env, context, fetchImpl) {
         }))
         .filter((pub) => pub.distanceMeters <= radiusMeters),
     );
-    if (pubs.length >= 10 || radiusMeters === SEARCH_RADII_METERS.at(-1)) {
+    if (pubs.length >= 10 || radiusIndex === SEARCH_RADII_METERS.length - 1) {
       const nearest = pubs.slice(0, 10).map((pub) => [
         pub.name,
         pub.latitude,
@@ -318,6 +331,7 @@ async function handlePubsRequest(request, env, context, fetchImpl) {
       }
       return jsonResponse({ v: 1, p: nearest });
     }
+    radiusIndex = nextRadiusIndex(radiusIndex, pubs.length);
   }
 
   return jsonResponse({ v: 1, p: [] }, 404);
