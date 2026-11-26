@@ -8,3 +8,6 @@ __pycache__/
 /united-kingdom-latest.osm.pbf
 /pubs.osm.pbf
 /pubs.geojson
+/worker/node_modules/
+/worker/.wrangler/
+.wrangler/

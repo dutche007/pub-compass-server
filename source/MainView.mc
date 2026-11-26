@@ -100,7 +100,7 @@ class MainView extends WatchUi.View {
 
     private function drawEmptyState(dc as Dc, state as Number) as Void {
         if (state == AppState.NO_PUBS) {
-            drawMessage(dc, "No pubs found", "Nothing within 10 km");
+            drawMessage(dc, "No pubs found", "Nothing within 20 km");
             dc.drawText(dc.getWidth() / 2, dc.getHeight() / 2 + 34, Graphics.FONT_TINY,
                 "Press Start to retry", Graphics.TEXT_JUSTIFY_CENTER);
         } else if (state == AppState.FETCH_FAILED) {

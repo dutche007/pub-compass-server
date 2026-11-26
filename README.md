@@ -1,17 +1,17 @@
 # Pub Compass
 
-## Build
+Garmin Connect IQ watch app for Instinct 2 (`instinct2`) and Instinct 2X (`instinct2x`). Open this repository in VS Code and run **Monkey C: Build Current Project**. Configure `monkeyC.developerKeyPath` to a local Garmin developer key. The app requires Positioning, Communications and Sensor permissions.
 
-Garmin Connect IQ watch app for the Instinct 2 (`instinct2`) and Instinct 2X (`instinct2x`) device profiles. Open this folder in VS Code and run **Monkey C: Build Current Project**. Select `instinct2x` with SDK 9.3.0 for an Instinct 2X, or `instinct2` for an Instinct 2. Configure `monkeyC.developerKeyPath` to point to a local Garmin developer key. The app requires Positioning, Communications and Sensor permissions.
+## Live pub lookup
 
-Pub data comes from a prebuilt OpenStreetMap UK snapshot published as versioned UTF-8 data files by GitHub Pages; the watch never contacts Overpass. Files use the `.bin` extension and are requested as octet-stream to avoid content-type parameters that the Connect IQ phone bridge rejects. The phone must still be connected to Garmin Connect Mobile for web requests. The UK is split into one-degree roots and fixed 1/8-degree cells. On entering a new cell, the watch downloads that cell's compact quadtree index, then its selected pub tile. It fetches another pub tile only after entering a different leaf tile. The watch sorts returned candidates by distance and keeps the nearest ten. A missing map file returns “No pubs found”; network failures keep the existing cache and show “Offline”. Tile/root keys and error codes are written to the Connect IQ log. The current Pages URL is `https://dutche007.github.io/pub-compass-server/`.
+The watch makes one GET request with its GPS coordinates to the Cloudflare Worker endpoint in `source/PubService.mc`. The Worker validates UK coordinates, applies a per-client rate limit, and queries public OpenStreetMap Overpass mirrors with a fixed pub-only query. It widens the radius up to 20 km, caches Overpass results by approximately 1 km area for five minutes, and returns the nearest ten pubs in compact JSON. The watch retains its last successful results for offline use and refreshes after moving more than 300 m.
 
-The tile builder and monthly/manual Pages workflow are under [server/](server/README.md) and `.github/workflows/publish-pages.yml`. The workflow downloads Geofabrik's United Kingdom extract, which includes Great Britain and Northern Ireland, filters pub features, creates compact tiles, checks the nearest-ten guarantee, and deploys a Pages artifact. Tile files are generated artifacts and are not committed. The service contains only a snapshot and does not request live map data. The site and watch UI credit © OpenStreetMap contributors; the data is subject to the ODbL.
+See [worker/README.md](worker/README.md) to create and deploy the Worker. Set the GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, run **Deploy Pub Compass Worker**, then replace the placeholder `API_URL` in the watch source with your deployed `workers.dev` endpoint.
 
-Opening-hours strings are interpreted only for the documented subset; unsupported syntax displays “Hours unknown”.
+Overpass is a community service and can be busy or rate-limited; mirror fallback, area caching and bounded search reduce requests but cannot guarantee availability. Errors leave the watch's cached results available. The watch credits © OpenStreetMap contributors; data is available under the ODbL.
 
-On the compass screen, Up/Down changes the target, Start opens the list, Menu refreshes, and Back exits. On no-pubs and no-phone screens, Start retries.
+## Controls and device validation
 
-## Device validation
+On the compass screen, Up/Down changes the target, Start opens the pub list, Menu refreshes, and Back exits. On no-pubs and no-phone screens, Start retries. Opening-hours strings are interpreted only for the documented subset; unsupported syntax displays “Hours unknown”.
 
-SDK 9.3.0 provides the `instinct2x` profile for Instinct 2X variants, including Solar Tactical. SDK 8.1.1 exposes `instinct2` as the 176×176 monochrome Instinct 2 / Solar profile. The simulator cannot verify phone-bridged networking, magnetometer calibration or real-world battery and memory use.
+SDK 9.3.0 provides `instinct2x`, including Solar Tactical. SDK 8.1.1 exposes `instinct2`. The simulator cannot verify phone-bridged networking, magnetometer calibration or real-world battery use.

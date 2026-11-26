@@ -1,5 +1,4 @@
 import Toybox.Application;
-import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.Position;
 import Toybox.Sensor;
@@ -18,9 +17,8 @@ class PubCompassApp extends Application.AppBase {
     private var _longitude as Float = 0.0;
     private var _pendingFetchLatitude as Float = 0.0;
     private var _pendingFetchLongitude as Float = 0.0;
-    private var _lastFetchRootKey as String?;
-    private var _lastFetchPrefixPath as String?;
-    private var _lastFetchTileKey as String?;
+    private var _lastFetchLatitude as Float?;
+    private var _lastFetchLongitude as Float?;
     private var _heading as Float? = null;
     private var _targetIndex as Number = 0;
     private var _listCursor as Number = 0;
@@ -41,6 +39,8 @@ class PubCompassApp extends Application.AppBase {
 
         var origin = _service.loadFetchOrigin();
         if (origin != null && origin.size() == 2) {
+            _lastFetchLatitude = origin[0];
+            _lastFetchLongitude = origin[1];
             updatePubsAt(origin[0], origin[1]);
         }
         updateOpeningLines();
@@ -158,9 +158,6 @@ class PubCompassApp extends Application.AppBase {
         if (_fetchErrorCode == null) {
             return "Unknown error";
         }
-        if (_fetchErrorCode == Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE) {
-            return _service.getLastRequestType() + " data -400";
-        }
         return PubService.getErrorDetail(_fetchErrorCode as Number);
     }
 
@@ -254,25 +251,17 @@ class PubCompassApp extends Application.AppBase {
             _targetIndex = 0;
             _arrived = false;
             _service.saveCache(_pubs, _pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchRootKey = PubService.getRootKey(_pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchPrefixPath = PubService.getIndexPrefixPath(_pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchTileKey = _service.getTileKey(_pendingFetchLatitude, _pendingFetchLongitude);
         } else if (result == PubService.RESULT_NO_PUBS) {
             _offline = false;
             _fetchErrorCode = null;
             _pubs = [];
             _targetIndex = 0;
             _arrived = false;
-            _lastFetchRootKey = PubService.getRootKey(_pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchPrefixPath = PubService.getIndexPrefixPath(_pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchTileKey = _service.getTileKey(_pendingFetchLatitude, _pendingFetchLongitude);
+            _service.saveCache(_pubs, _pendingFetchLatitude, _pendingFetchLongitude);
             System.println("No pubs in tile: " + _service.getLastRequestKey());
         } else {
             _offline = true;
             _fetchErrorCode = result;
-            _lastFetchRootKey = PubService.getRootKey(_pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchPrefixPath = PubService.getIndexPrefixPath(_pendingFetchLatitude, _pendingFetchLongitude);
-            _lastFetchTileKey = _service.getTileKey(_pendingFetchLatitude, _pendingFetchLongitude);
             System.println("Pub fetch failed: " + _service.getLastRequestKey() + " code " + result.toString());
         }
         WatchUi.requestUpdate();
@@ -288,24 +277,22 @@ class PubCompassApp extends Application.AppBase {
         _hasAttemptedFetch = true;
         _pendingFetchLatitude = _latitude;
         _pendingFetchLongitude = _longitude;
-        _lastFetchRootKey = PubService.getRootKey(_pendingFetchLatitude, _pendingFetchLongitude);
-        _lastFetchPrefixPath = PubService.getIndexPrefixPath(_pendingFetchLatitude, _pendingFetchLongitude);
+        _lastFetchLatitude = _pendingFetchLatitude;
+        _lastFetchLongitude = _pendingFetchLongitude;
         _service.fetch(_latitude, _longitude, method(:onFetchComplete));
         WatchUi.requestUpdate();
     }
 
     private function shouldRefetch() as Boolean {
-        var rootKey = PubService.getRootKey(_latitude, _longitude);
-        var prefixPath = PubService.getIndexPrefixPath(_latitude, _longitude);
-        if (_lastFetchRootKey == null || rootKey != _lastFetchRootKey ||
-            _lastFetchPrefixPath == null || prefixPath != _lastFetchPrefixPath) {
+        if (_lastFetchLatitude == null || _lastFetchLongitude == null) {
             return true;
         }
-        var tileKey = _service.getTileKey(_latitude, _longitude);
-        if (tileKey == null) {
-            return false;
-        }
-        return _lastFetchTileKey == null || tileKey != _lastFetchTileKey;
+        return GeoMath.distanceMeters(
+            _latitude,
+            _longitude,
+            _lastFetchLatitude as Float,
+            _lastFetchLongitude as Float
+        ) > 300.0;
     }
 
     private function updatePubsAt(latitude as Float, longitude as Float) as Void {

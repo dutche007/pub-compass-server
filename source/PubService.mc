@@ -1,7 +1,6 @@
 import Toybox.Application.Storage;
 import Toybox.Communications;
 import Toybox.Lang;
-import Toybox.Math;
 import Toybox.System;
 import Toybox.Timer;
 import Toybox.Time;
@@ -11,22 +10,15 @@ class PubService {
     static const RESULT_NO_PUBS = 404;
     static const RESULT_INVALID_RESPONSE = -10000;
 
-    private static const PAGES_BASE_URL = "https://dutche007.github.io/pub-compass-server/";
+    private static const API_URL = "https://pub-compass-api.YOUR_SUBDOMAIN.workers.dev/api/pubs";
 
-    private var _latitude as Float = 0.0;
-    private var _longitude as Float = 0.0;
-    private var _rootKey as String = "";
-    private var _indexRoot as String?;
-    private var _indexPrefixPath as String?;
-    private var _prefixPath as String = "";
-    private var _splitPaths as Array<String> = [];
     private var _lastRequestKey as String = "";
+    private var _requestUrl as String = "";
     private var _done as Method?;
     private var _retryTimer as Timer.Timer;
     private var _busy as Boolean = false;
     private var _phoneRetryCount as Number = 0;
     private var _waitingForPhone as Boolean = false;
-    private var _loadingIndex as Boolean = false;
 
     public function initialize() {
         _retryTimer = new Timer.Timer();
@@ -89,20 +81,13 @@ class PubService {
         if (_busy) {
             return;
         }
-        _latitude = latitude;
-        _longitude = longitude;
-        _rootKey = getRootKey(latitude, longitude);
-        _prefixPath = getIndexPrefixPath(latitude, longitude);
         _phoneRetryCount = 0;
         _waitingForPhone = false;
         _done = callback;
         _busy = true;
-
-        if (_indexRoot != _rootKey || _indexPrefixPath != _prefixPath) {
-            requestIndex();
-        } else {
-            requestTile();
-        }
+        _lastRequestKey = "nearby pubs";
+        _requestUrl = API_URL + "?lat=" + latitude.toString() + "&lon=" + longitude.toString();
+        requestUrl(_requestUrl);
     }
 
     public function cancel() as Void {
@@ -118,54 +103,6 @@ class PubService {
 
     public function getLastRequestKey() as String {
         return _lastRequestKey;
-    }
-
-    public function getLastRequestType() as String {
-        return _loadingIndex ? "Index" : "Tile";
-    }
-
-    public function getTileKey(latitude as Float, longitude as Float) as String? {
-        var root = getRootKey(latitude, longitude);
-        if (_indexRoot == null || _indexRoot != root ||
-            _indexPrefixPath != getIndexPrefixPath(latitude, longitude)) {
-            return null;
-        }
-        var path = resolvePath(latitude, longitude);
-        return root + "/" + (path.length() == 0 ? "root" : path);
-    }
-
-    public static function getRootKey(latitude as Float, longitude as Float) as String {
-        var latDegree = Math.floor(latitude) as Number;
-        var lonDegree = Math.floor(longitude) as Number;
-        return latDegree.toString() + "_" + lonDegree.toString();
-    }
-
-    public static function getIndexPrefixPath(latitude as Float, longitude as Float) as String {
-        var minLatitude = Math.floor(latitude) as Float;
-        var minLongitude = Math.floor(longitude) as Float;
-        var maxLatitude = minLatitude + 1.0;
-        var maxLongitude = minLongitude + 1.0;
-        var prefix = "";
-
-        for (var depth = 0; depth < 3; depth++) {
-            var middleLatitude = (minLatitude + maxLatitude) / 2.0;
-            var middleLongitude = (minLongitude + maxLongitude) / 2.0;
-            var child = 0;
-            if (latitude >= middleLatitude) {
-                child += 2;
-                minLatitude = middleLatitude;
-            } else {
-                maxLatitude = middleLatitude;
-            }
-            if (longitude >= middleLongitude) {
-                child += 1;
-                minLongitude = middleLongitude;
-            } else {
-                maxLongitude = middleLongitude;
-            }
-            prefix += child.toString();
-        }
-        return prefix;
     }
 
     public static function getErrorTitle(error as Number) as String {
@@ -194,10 +131,10 @@ class PubService {
 
     public static function getErrorDetail(error as Number) as String {
         if (error == RESULT_INVALID_RESPONSE) {
-            return "Invalid tile data";
+            return "Invalid pub data";
         }
         if (error == Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE) {
-            return "Data error -400";
+            return "JSON error -400";
         }
         if (error == Communications.NETWORK_REQUEST_TIMED_OUT) {
             return "Timeout -300";
@@ -208,28 +145,14 @@ class PubService {
         return "HTTP " + error.toString();
     }
 
-    private function requestIndex() as Void {
-        _loadingIndex = true;
-        _lastRequestKey = "index/" + _rootKey + "/" + _prefixPath + ".bin";
-        requestUrl(PAGES_BASE_URL + _lastRequestKey);
-    }
-
-    private function requestTile() as Void {
-        _loadingIndex = false;
-        var path = resolvePath(_latitude, _longitude);
-        var filename = path.length() == 0 ? "root.bin" : "p" + path + ".bin";
-        _lastRequestKey = "tiles/" + _rootKey + "/" + filename;
-        requestUrl(PAGES_BASE_URL + _lastRequestKey);
-    }
-
     private function requestUrl(url as String) as Void {
         var options = {
-            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_OCTET_STREAM
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         };
         Communications.makeWebRequest(url, null, options, method(:onResponse));
     }
 
-    public function onResponse(responseCode as Number, data as Dictionary or String or ByteArray or Null) as Void {
+    public function onResponse(responseCode as Number, data as Dictionary or String or Null) as Void {
         if (!_busy) {
             return;
         }
@@ -254,28 +177,12 @@ class PubService {
             finish(null, responseCode);
             return;
         }
-        var textData = "";
-        if (data instanceof ByteArray) {
-            textData = (data as ByteArray).toString();
-        } else if (data instanceof String) {
-            textData = data as String;
-        } else {
+        if (!(data instanceof Dictionary)) {
             finish(null, RESULT_INVALID_RESPONSE);
             return;
         }
 
-        if (_loadingIndex) {
-            if (!parseIndex(textData)) {
-                finish(null, RESULT_INVALID_RESPONSE);
-                return;
-            }
-            _indexRoot = _rootKey;
-            _indexPrefixPath = _prefixPath;
-            requestTile();
-            return;
-        }
-
-        var pubs = parseTile(textData);
+        var pubs = parseTile(data as Dictionary);
         if (pubs == null) {
             finish(null, RESULT_INVALID_RESPONSE);
             return;
@@ -283,142 +190,54 @@ class PubService {
         finish(pubs, RESULT_OK);
     }
 
-    private function parseIndex(data as String) as Boolean {
-        var lines = splitText(data, "\n");
-        if (lines.size() < 2 || lines[0] != "I1") {
-            return false;
-        }
-        var splitCount = lines[1].toNumber();
-        if (splitCount == null || splitCount < 0 || lines.size() < splitCount + 2) {
-            return false;
-        }
-        var splitPaths = [];
-        for (var index = 0; index < splitCount; index++) {
-            splitPaths.add(lines[index + 2]);
-        }
-        _splitPaths = splitPaths;
-        return true;
-    }
-
-    private function resolvePath(latitude as Float, longitude as Float) as String {
-        var minLatitude = Math.floor(latitude) as Float;
-        var minLongitude = Math.floor(longitude) as Float;
-        var maxLatitude = minLatitude + 1.0;
-        var maxLongitude = minLongitude + 1.0;
-        var path = "";
-        for (var prefixIndex = 0; prefixIndex < _prefixPath.length(); prefixIndex++) {
-            var prefixDigit = _prefixPath.substring(prefixIndex, prefixIndex + 1) as String;
-            var prefixChild = 0;
-            if (prefixDigit == "1") {
-                prefixChild = 1;
-            } else if (prefixDigit == "2") {
-                prefixChild = 2;
-            } else if (prefixDigit == "3") {
-                prefixChild = 3;
-            }
-            var prefixMiddleLatitude = (minLatitude + maxLatitude) / 2.0;
-            var prefixMiddleLongitude = (minLongitude + maxLongitude) / 2.0;
-            if (prefixChild >= 2) {
-                minLatitude = prefixMiddleLatitude;
-            } else {
-                maxLatitude = prefixMiddleLatitude;
-            }
-            if (prefixChild % 2 == 1) {
-                minLongitude = prefixMiddleLongitude;
-            } else {
-                maxLongitude = prefixMiddleLongitude;
-            }
-            path += prefixChild.toString();
-        }
-        var searching = true;
-        var depth = 0;
-
-        while (searching && depth < 20) {
-            var isSplit = false;
-            var suffix = path.substring(_prefixPath.length(), path.length()) as String;
-            for (var index = 0; index < _splitPaths.size(); index++) {
-                if (_splitPaths[index] == suffix) {
-                    isSplit = true;
-                    break;
-                }
-            }
-            if (!isSplit) {
-                searching = false;
-            } else {
-                var middleLatitude = (minLatitude + maxLatitude) / 2.0;
-                var middleLongitude = (minLongitude + maxLongitude) / 2.0;
-                var child = 0;
-                if (latitude >= middleLatitude) {
-                    child += 2;
-                    minLatitude = middleLatitude;
-                } else {
-                    maxLatitude = middleLatitude;
-                }
-                if (longitude >= middleLongitude) {
-                    child += 1;
-                    minLongitude = middleLongitude;
-                } else {
-                    maxLongitude = middleLongitude;
-                }
-                path += child.toString();
-                depth++;
-            }
-        }
-        return path;
-    }
-
-    private function parseTile(data as String) as Array<PubRecord>? {
-        var lines = splitText(data, "\n");
-        if (lines.size() < 3 || lines[0] != "T1") {
+    private function parseTile(data as Dictionary) as Array<PubRecord>? {
+        if (data["v"] != 1) {
             return null;
         }
-        var pubCount = lines[2].toNumber();
-        if (pubCount == null || pubCount < 0 || pubCount > 40 ||
-            lines.size() < pubCount + 3) {
+        var values = data["p"];
+        if (!(values instanceof Array) || values.size() > 10) {
             return null;
         }
 
         var pubs = [];
-        for (var index = 0; index < pubCount; index++) {
-            var fields = splitText(lines[index + 3], "\t");
-            if (fields.size() != 4) {
+        for (var index = 0; index < values.size(); index++) {
+            var value = values[index];
+            if (!(value instanceof Array) || value.size() != 4) {
                 return null;
             }
-            var latitudeValue = fields[1].toNumber();
-            var longitudeValue = fields[2].toNumber();
-            if (latitudeValue == null || longitudeValue == null) {
+            var nameValue = value[0];
+            var latitudeValue = value[1];
+            var longitudeValue = value[2];
+            var hoursValue = value[3];
+            if ((nameValue != null && !(nameValue instanceof String)) ||
+                (!(latitudeValue instanceof Number) && !(latitudeValue instanceof Float)) ||
+                (!(longitudeValue instanceof Number) && !(longitudeValue instanceof Float)) ||
+                (hoursValue != null && !(hoursValue instanceof String))) {
                 return null;
             }
-            var name = fields[0].length() == 0 ? null : fields[0];
-            var latitude = (latitudeValue as Float) / 10000000.0;
-            var longitude = (longitudeValue as Float) / 10000000.0;
-            var hours = fields[3].length() == 0 ? null : fields[3];
+            var name = nameValue as String?;
+            var latitude = 0.0 as Float;
+            var longitude = 0.0 as Float;
+            if (latitudeValue instanceof Float) {
+                latitude = latitudeValue as Float;
+            } else {
+                latitude = (latitudeValue as Number).toFloat();
+            }
+            if (longitudeValue instanceof Float) {
+                longitude = longitudeValue as Float;
+            } else {
+                longitude = (longitudeValue as Number).toFloat();
+            }
+            var hours = hoursValue as String?;
             pubs.add(new PubRecord(name, latitude, longitude, hours));
         }
         return pubs;
     }
 
-    private function splitText(value as String, delimiter as String) as Array<String> {
-        var parts = [];
-        var partStart = 0;
-        for (var index = 0; index < value.length(); index++) {
-            if (value.substring(index, index + 1) == delimiter) {
-                parts.add(value.substring(partStart, index) as String);
-                partStart = index + 1;
-            }
-        }
-        parts.add(value.substring(partStart, value.length()) as String);
-        return parts;
-    }
-
     public function retryAfterBackoff() as Void {
         _waitingForPhone = false;
-        if (_busy) {
-            if (_loadingIndex) {
-                requestIndex();
-            } else {
-                requestTile();
-            }
+        if (_busy && _requestUrl.length() > 0) {
+            requestUrl(_requestUrl);
         }
     }
 
