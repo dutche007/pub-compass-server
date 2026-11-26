@@ -2,7 +2,6 @@ const API_PATH = "/api/pubs";
 const AREA_SIZE_DEGREES = 0.01;
 const SEARCH_RADII_METERS = [1_000, 3_000, 8_000, 20_000];
 const CACHE_SECONDS = 300;
-const UPSTREAM_TIMEOUT_MS = 6_000;
 const HEDGE_STAGGER_MS = 1_500;
 const REQUEST_BUDGET_MS = 25_000;
 const EARTH_RADIUS_METERS = 6_371_008.8;
@@ -83,7 +82,10 @@ function overpassQuery(latitude, longitude, radiusMeters) {
 
 async function attemptMirror(endpoint, query, fetchImpl, deadline) {
   const remaining = deadline - Date.now();
-  if (remaining <= 0) {
+  // Keep a little budget in reserve so a failure can still produce a clean
+  // error response instead of being cut off mid-flight.
+  const timeoutMs = remaining - 1_500;
+  if (timeoutMs < 500) {
     throw new Error("request budget exhausted before the attempt started");
   }
   const response = await fetchImpl(endpoint, {
@@ -94,7 +96,7 @@ async function attemptMirror(endpoint, query, fetchImpl, deadline) {
       "user-agent": USER_AGENT,
     },
     body: new URLSearchParams({ data: query }),
-    signal: AbortSignal.timeout(Math.min(UPSTREAM_TIMEOUT_MS, remaining)),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     console.warn("Overpass mirror failed:", new URL(endpoint).hostname, response.status);
