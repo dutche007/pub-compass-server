@@ -85,17 +85,21 @@ class PubRecord {
     }
 
     private function formatDistance(distance as Float) as String {
-        if (distance < 1000.0) {
-            return Math.round(distance).toString() + " m";
+        // Math.round()/Math.floor() return Long/Float - use toNumber() so all
+        // arithmetic below stays on plain Numbers (the % operator throws on a
+        // Long operand, which hard-crashed the app on real pub data).
+        var metres = Math.round(distance).toNumber();
+        if (metres < 1000) {
+            return metres.toString() + " m";
         }
 
-        if (distance < 10000.0) {
-            var tenths = Math.round(distance / 100.0) as Number;
-            var whole = Math.floor(tenths / 10.0) as Number;
-            var fraction = (tenths % 10).toString();
-            return whole.toString() + "." + fraction + " km";
+        if (metres < 10000) {
+            var tenths = (distance / 100.0).toNumber();
+            var whole = (tenths / 10).toNumber();
+            var fraction = tenths - whole * 10;
+            return whole.toString() + "." + fraction.toString() + " km";
         }
 
-        return Math.round(distance / 1000.0).toString() + " km";
+        return Math.round(distance / 1000.0).toNumber().toString() + " km";
     }
 }
