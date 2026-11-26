@@ -19,6 +19,7 @@ class PubService {
     private var _busy as Boolean = false;
     private var _phoneRetryCount as Number = 0;
     private var _waitingForPhone as Boolean = false;
+    private var _errorRetryCount as Number = 0;
 
     public function initialize() {
         _retryTimer = new Timer.Timer();
@@ -83,6 +84,7 @@ class PubService {
         }
         _phoneRetryCount = 0;
         _waitingForPhone = false;
+        _errorRetryCount = 0;
         _done = callback;
         _busy = true;
         _lastRequestKey = "nearby pubs";
@@ -174,6 +176,14 @@ class PubService {
             return;
         }
         if (responseCode != 200) {
+            // The Worker caches every radius it successfully queries, so a
+            // retry resumes the widening search one budget-safe round at a
+            // time instead of repeating the work. Bounded to two retries.
+            if (_errorRetryCount < 2) {
+                _errorRetryCount++;
+                _retryTimer.start(method(:retryAfterBackoff), 6000 * _errorRetryCount, false);
+                return;
+            }
             finish(null, responseCode);
             return;
         }
