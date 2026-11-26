@@ -13,7 +13,7 @@ The Overpass result cache is area-and-radius keyed and held in Cloudflare's per-
 5. Copy the `workers.dev` URL shown by Wrangler, append `/api/pubs`, and set that full endpoint in `source/PubService.mc` as `API_URL`.
 6. Build/install the Garmin app. `GET https://<worker-subdomain>.workers.dev/health` should return `{"service":"pub-compass-api","status":"ok"}`.
 
-For local development, run `npm test` and `npx wrangler dev` from this directory. The rate-limit binding in `wrangler.jsonc` is approximate and per Cloudflare location; it is a guardrail, not a strict global quota. The deployed endpoint accepts only fixed pub lookups in the UK and never accepts arbitrary Overpass queries or URLs.
+For local development, run `npm test` and `npx wrangler dev` from this directory. The rate-limit binding in `wrangler.jsonc` is approximate and per Cloudflare location; it is a guardrail, not a strict global quota. The deployed endpoint accepts only fixed pub lookups in the UK and never accepts arbitrary Overpass queries or URLs. Note: when deploying through Cloudflare's connected Git builds, the Worker is named `pub-compass-server` (matching the repository), so the live endpoint is `https://pub-compass-server.<subdomain>.workers.dev`.
 
 ## Limits and attribution
 
